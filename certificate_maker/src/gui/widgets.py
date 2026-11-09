@@ -8,8 +8,10 @@ from certificate_maker.src.gui.theme import (
     DROP_SURFACE,
     ACCENT,
     STATUS_ERROR,
+    STATUS_WARNING,
     SURFACE,
     TEXT_SECONDARY,
+    StatusKind,
 )
 
 
@@ -330,9 +332,13 @@ class StatusBanner(tk.Canvas):
         self.__background = ACCENT
         self.bind("<Configure>", self.__draw)
 
-    def set_status(self, message: str, succeeded: bool) -> None:
+    def set_status(self, message: str, status: StatusKind) -> None:
         self.__message = message
-        self.__background = ACCENT if succeeded else STATUS_ERROR
+        self.__background = {
+            "success": ACCENT,
+            "warning": STATUS_WARNING,
+            "error": STATUS_ERROR,
+        }[status]
         self.__draw()
 
     def __draw(self, event: Any = None) -> None:

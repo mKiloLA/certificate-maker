@@ -1,6 +1,6 @@
 # Certificate Maker
 
-This program starts a GUI that takes a Zoom attendence file and master CLE list and outputs certificates of attendence.
+This program starts a GUI that takes the original Zoom attendance report and master webinar workbook and outputs certificates of attendance. The workbook supplies the event schedule and any breaks; schedule values are interpreted as Eastern time and matched to the Central-time Zoom attendance report.
 
 Each file input tile accepts one file at a time. Drop a file in its highlighted drop area, or use its browse button. Selected tiles show the file name, type, and size.
 

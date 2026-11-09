@@ -19,6 +19,7 @@ from certificate_maker.src.gui.theme import (
     SURFACE_RAISED,
     SURFACE_HOVER,
     TEXT_SECONDARY,
+    StatusKind,
 )
 from certificate_maker.src.gui.file_selector import FileSelector
 from certificate_maker.src.exception_types import (
@@ -30,6 +31,7 @@ from certificate_maker.src.exception_types import (
     IncorrectDateTimeFormat,
     IncorrectNumberOfBreaks,
     IncorrectWebinarTitle,
+    MissingAttendeeDetails,
     MalformedCROString,
     MalformedEvaluationQuestionResponse,
     MasterListMissingHours,
@@ -37,6 +39,8 @@ from certificate_maker.src.exception_types import (
     MissingEvaluationData,
     MissingStartRow,
     MissingStateApproval,
+    MissingWebinarSchedule,
+    MissingZoomEventDetails,
     MissingSubmissionData,
     MismatchingStateAndBarNumbers,
     ReferenceFileMissingCourse,
@@ -59,7 +63,7 @@ class TabPanel(tk.Frame):
         terminal: Any,
         set_create_tab: bool = False,
         *,
-        show_status_banner: Callable[[str, bool], None],
+        show_status_banner: Callable[[str, StatusKind], None],
     ) -> None:
         """Constructor to initialize the menu panel."""
         super().__init__(master)
@@ -113,7 +117,7 @@ class TabPanel(tk.Frame):
         self.__build_file_input_tab(
             verification_tab,
             "Verify source files",
-            "Check the Zoom and webinar files before creating certificates.",
+            "Check the original Zoom attendance report and master webinar workbook before creating certificates.",
             [
                 ("verify_zoom", "zoom", "Zoom File"),
                 ("verify_webinar", "webinar", "Webinar File"),
@@ -124,7 +128,7 @@ class TabPanel(tk.Frame):
         self.__build_file_input_tab(
             create_tab,
             "Create certificates",
-            "Choose the Zoom and webinar files used to generate attendee certificates.",
+            "Choose the original Zoom attendance report and master webinar workbook used to generate certificates.",
             [
                 ("create_zoom", "zoom", "Zoom File"),
                 ("create_webinar", "webinar", "Webinar File"),
@@ -135,7 +139,7 @@ class TabPanel(tk.Frame):
         self.__build_file_input_tab(
             state_submission_tab,
             "Prepare state submission",
-            "Choose the certificate JSON and supporting attendance files.",
+            "The original Zoom attendance report selected for verification or certificate creation is used here automatically. You can select a different attendance sheet if needed.",
             [
                 ("state_json", "state_json", "Certificate JSON"),
                 ("poll", "poll", "Zoom Poll File"),
@@ -352,6 +356,18 @@ class TabPanel(tk.Frame):
             self.terminal.print_message(
                 f"Check CLE name: There are no CLEs matching `{error}`."
             )
+        elif isinstance(error, MissingWebinarSchedule):
+            self.terminal.print_message(
+                f"Check Webinar File: The master schedule is missing for `{error}`."
+            )
+        elif isinstance(error, MissingZoomEventDetails):
+            self.terminal.print_message(
+                "Check Zoom File: The webinar title and date could not be found."
+            )
+        elif isinstance(error, MissingAttendeeDetails):
+            self.terminal.print_message(
+                f"Check Zoom File: The attendee details are missing or incomplete: `{error}`."
+            )
         elif isinstance(error, MasterListMissingHours):
             self.terminal.print_message(
                 f"Check Master CLE List: CLE list is missing total hours in `{error}`."
@@ -396,8 +412,9 @@ class TabPanel(tk.Frame):
                 f"Unknown Error: double check that the information in the Zoom and Master CLE list is correct. Email the files and the following error message to Zak so he can add error checks for it in the future: `{error}`"
             )
 
-    def __run_certificate_action(self, *, create: bool) -> bool:
+    def __run_certificate_action(self, *, create: bool) -> tuple[bool, str | None]:
         succeeded = False
+        warning_message = None
         if self.__zoom_file is not None and self.__webinar_file is not None:
             action_name = "creation" if create else "verification"
             try:
@@ -411,8 +428,17 @@ class TabPanel(tk.Frame):
                     self.__webinar_file,
                     create=create,
                 )
+                if result.skipped_attendees:
+                    for attendee_name in result.skipped_attendees:
+                        self.terminal.print_message(
+                            f"WARNING: Skipped certificate for {attendee_name}: no valid state/bar profile was found in the Zoom report."
+                        )
+                    warning_message = (
+                        f"{len(result.skipped_attendees)} attendee(s) skipped. "
+                        "See Activity Logs."
+                    )
                 if create:
-                    self.__json_file = result
+                    self.__json_file = result.json_file
                 self.terminal.print_message(
                     f". . . Certificate {action_name} finished!"
                 )
@@ -445,7 +471,7 @@ class TabPanel(tk.Frame):
                 "Select a webinar file",
                 "Drop a file here or choose Browse",
             )
-        return succeeded
+        return succeeded, warning_message
 
     def __send_emails(self, *, demo: bool) -> bool:
         if self.__json_file is None:
@@ -613,17 +639,23 @@ class TabPanel(tk.Frame):
             None
         """
         succeeded = False
+        warning_message = None
         # File actions update shared state and every tab that displays that file.
         if text == "zoom":
             self.__zoom_file = self.__choose_file(
-                "Browse for zoom.csv file", selected_file
+                "Browse for original Zoom attendance CSV", selected_file
             )
             if not self.__zoom_file:
                 return
             filename = os.path.basename(self.__zoom_file)
+            self.__state_attendance_file = self.__zoom_file
             self.__set_file_selected("create_zoom", self.__zoom_file)
             self.__set_file_selected("verify_zoom", self.__zoom_file)
+            self.__set_file_selected("state_attendance", self.__zoom_file)
             self.terminal.print_message(f"Zoom file: {filename} selected.")
+            self.terminal.print_message(
+                f"Original attendance sheet: {filename} selected for state submissions."
+            )
         elif text == "webinar":
             self.__webinar_file = self.__choose_file(
                 "Browse for webinar.xlsx file", selected_file
@@ -636,7 +668,7 @@ class TabPanel(tk.Frame):
             self.terminal.print_message(f"CLE file: {filename} selected.")
         # Processing actions validate inputs before calling the data layer.
         elif text == "submit":
-            succeeded = self.__run_certificate_action(create=True)
+            succeeded, warning_message = self.__run_certificate_action(create=True)
         elif text in {"test_email", "submit_email"}:
             succeeded = self.__send_emails(demo=text == "test_email")
         elif text == "find_json":
@@ -668,7 +700,7 @@ class TabPanel(tk.Frame):
         elif text == "submit-state-submission":
             succeeded = self.__run_state_submission()
         elif text == "verify_files":
-            succeeded = self.__run_certificate_action(create=False)
+            succeeded, warning_message = self.__run_certificate_action(create=False)
         elif text == "attend-file":
             self.__attend_file = self.__choose_file(
                 "Browse for submission.csv file", selected_file
@@ -703,12 +735,16 @@ class TabPanel(tk.Frame):
 
         step_name = self.__submit_step_names.get(text)
         if step_name is not None:
-            message = (
-                f"{step_name} was successful!"
-                if succeeded
-                else f"{step_name} failed. See Activity Logs."
-            )
-            self.__show_status_banner(message, succeeded)
+            if succeeded and warning_message:
+                message = f"{step_name} completed with warnings: {warning_message}"
+                status: StatusKind = "warning"
+            elif succeeded:
+                message = f"{step_name} was successful!"
+                status = "success"
+            else:
+                message = f"{step_name} failed. See Activity Logs."
+                status = "error"
+            self.__show_status_banner(message, status)
 
     def browse_for_file(self, title: str) -> str:
         """Open a file picker and return the selected path."""

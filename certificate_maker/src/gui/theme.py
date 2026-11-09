@@ -1,4 +1,7 @@
 from tkinter import ttk
+from typing import Literal
+
+StatusKind = Literal["success", "warning", "error"]
 
 BACKGROUND = "#111820"
 SURFACE = "#1a232c"
@@ -13,6 +16,7 @@ ACCENT = "#65c6aa"
 ACCENT_HOVER = "#7bd6bb"
 ACCENT_PRESSED = "#4eac92"
 STATUS_ERROR = "#e4777f"
+STATUS_WARNING = "#f2c14e"
 LOG_BACKGROUND = "#141b22"
 
 

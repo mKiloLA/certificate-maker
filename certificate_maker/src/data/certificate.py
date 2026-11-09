@@ -1,5 +1,7 @@
 import os
 import json
+import math
+from dataclasses import dataclass
 from pypdf import PdfReader, PdfWriter
 from certificate_maker.src.data.webinar import Webinar
 from datetime import date, timedelta
@@ -11,9 +13,15 @@ from certificate_maker.src.exception_types import (
 )
 
 
+@dataclass(frozen=True)
+class CertificateCreationResult:
+    json_file: str | None
+    skipped_attendees: tuple[str, ...]
+
+
 def create_certificates(
     zoom_file: str, webinar_file: str, create: bool = True
-) -> str | None:
+) -> CertificateCreationResult:
     """Create certificates and serialize attendee data to JSON.
 
     When ``create`` is false, the input files are validated without writing
@@ -24,10 +32,7 @@ def create_certificates(
     if webinar.cle_class is None:
         raise RuntimeError("Webinar class data was not loaded.")
     cle_class = webinar.cle_class
-    max_approved_hours = max(
-        float(approval_information[1])
-        for approval_information in cle_class.approvals.values()
-    )
+    class_hours = cle_class.scheduled_duration.total_seconds() / (60 * 60)
     date_no_delim = cle_class.cle_date.strftime("%m%d%Y")
     cle_name = cle_class.cle_name
 
@@ -62,14 +67,14 @@ def create_certificates(
             name_1, name_2, name_3 = _split_course_title(cle_class.cle_name)
 
             # Give grace if the person missed less than 0.1 hours
-            rounded_hours = float(round_hours(person.total_time, state))
             if approved:
+                rounded_hours = float(round_hours(person.total_time, state))
                 total_approved_time = float(approval_information[1])
                 if round(abs(rounded_hours - total_approved_time), 2) <= 0.1:
                     rounded_hours = total_approved_time
                 attended_hours = min(rounded_hours, total_approved_time)
             else:
-                attended_hours = rounded_hours
+                attended_hours = _round_up_to_tenth_hour(person.total_time, class_hours)
 
             # create a dictionary holding all the attendee information
             certificate_data = {
@@ -92,13 +97,7 @@ def create_certificates(
 
             if create:
                 course_title = "\n".join(filter(None, (name_1, name_2, name_3)))
-                hours_text = (
-                    f"for {attended_hours:.2f} hours"
-                    if approved
-                    else _format_attendance_duration(
-                        person.total_time, max_approved_hours
-                    )
-                )
+                hours_text = f"for {attended_hours:.2f} hours"
                 form_data = {
                     "attendee_name": person.name,
                     "bar_state_number": f"{us_state_to_abbrev[state]} #{person.bar_numbers[index]}",
@@ -150,7 +149,10 @@ def create_certificates(
         json_object = json.dumps(serialization_dict, indent=4)
         with open(json_filename, "w") as outfile:
             outfile.write(json_object)
-        return json_filename
+    return CertificateCreationResult(
+        json_file=json_filename if create else None,
+        skipped_attendees=tuple(webinar.skipped_attendees),
+    )
 
 
 def _split_course_title(title: str, max_line_length: int = 30) -> tuple[str, str, str]:
@@ -179,15 +181,11 @@ def _split_course_title(title: str, max_line_length: int = 30) -> tuple[str, str
     return lines[0], lines[1], lines[2]
 
 
-def _format_attendance_duration(duration: timedelta, max_hours: float) -> str:
-    """Round attended time up by 15 minutes without exceeding approved hours."""
-    interval_seconds = 15 * 60
-    total_seconds = int(duration.total_seconds())
-    rounded_seconds = (
-        (total_seconds + interval_seconds - 1) // interval_seconds
-    ) * interval_seconds
-    hours = min(rounded_seconds / (60 * 60), max_hours)
-    return f"for {hours:.2f} hours"
+def _round_up_to_tenth_hour(duration: timedelta, max_hours: float) -> float:
+    """Round actual attended time up to tenths of an hour within class time."""
+    duration_seconds = max(0, duration.total_seconds())
+    rounded_hours = math.ceil(duration_seconds / 360) / 10
+    return min(rounded_hours, max_hours)
 
 
 def _approval_summary(approvals: dict[str, list[Any]]) -> str:

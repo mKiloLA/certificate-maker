@@ -48,6 +48,18 @@ class MissingBreakRow(Exception):
     pass
 
 
+class MissingWebinarSchedule(Exception):
+    pass
+
+
+class MissingZoomEventDetails(Exception):
+    pass
+
+
+class MissingAttendeeDetails(Exception):
+    pass
+
+
 # certificate_maker/src/data/certificate.py
 class MissingStateApproval(Exception):
     pass

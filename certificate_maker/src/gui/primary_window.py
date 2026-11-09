@@ -2,7 +2,7 @@ from tkinter import ttk
 from tkinterdnd2 import TkinterDnD
 from certificate_maker.src.gui.tab_panel import TabPanel
 from certificate_maker.src.gui.terminal_panel import TerminalPanel
-from certificate_maker.src.gui.theme import BACKGROUND, configure_styles
+from certificate_maker.src.gui.theme import BACKGROUND, StatusKind, configure_styles
 from certificate_maker.src.gui.widgets import StatusBanner
 
 
@@ -54,14 +54,14 @@ class PrimaryWindow(TkinterDnD.Tk):
         window_y = (screen_height - window_height) // 2
         self.geometry(f"{window_width}x{window_height}+{window_x}+{window_y}")
 
-    def show_status_banner(self, message: str, succeeded: bool) -> None:
+    def show_status_banner(self, message: str, status: StatusKind) -> None:
         if self.__status_banner_after is not None:
             self.after_cancel(self.__status_banner_after)
             self.__status_banner_after = None
 
         self.__status_banner_generation += 1
         generation = self.__status_banner_generation
-        self.__status_banner.set_status(message, succeeded)
+        self.__status_banner.set_status(message, status)
         self.__status_banner.place(relx=0.5, rely=1.0, anchor="s", y=70)
         self.__slide_status_banner_up(generation, 70)
 

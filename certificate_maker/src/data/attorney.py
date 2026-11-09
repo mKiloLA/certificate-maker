@@ -130,18 +130,26 @@ class Attorney:
         """Split the bar numbers into a list."""
         checked_bar_numbers = []
         for number in self.bar_numbers:
-            number = number.replace("#", "")
-            number = number.replace(".0", "")
-            if number.isdigit():
-                checked_bar_numbers.append(number.strip())
-            elif "-" in number:
-                checked_bar_numbers.append(number.strip())
+            number = number.replace("#", "").replace(".0", "").strip()
+            if _is_valid_bar_number(number):
+                checked_bar_numbers.append(number)
         if not len(checked_bar_numbers):
             logging.error(
                 f"Check Bar Number: `{self.name}` does not have a valid bar number listed."
             )
             raise AttorneyInvalidBarNumber(self.name)
         self.bar_numbers = checked_bar_numbers
+
+    def has_valid_bar_profile(self) -> bool:
+        """Return whether the attendee has at least one valid state/bar pair."""
+        for state, bar_number in zip(self.__states, self.__bar_numbers):
+            normalized_number = bar_number.replace("#", "").replace(".0", "").strip()
+            if (
+                state.title().strip() in states_full
+                or state.upper().strip() in states_abbrev
+            ) and _is_valid_bar_number(normalized_number):
+                return True
+        return False
 
     def get_total_time(self) -> None:
         """Get total time spent at webinar."""
@@ -207,6 +215,13 @@ class Attorney:
                 if time is not None and time < start_time:
                     self.__times[index_0][index_1] = start_time
 
+    def adjust_for_end(self, end_time: datetime) -> None:
+        """Makes sure attendance is not counted after class ends."""
+        for index_0, period in enumerate(self.__times):
+            for index_1, time in enumerate(period):
+                if time is not None and time > end_time:
+                    self.__times[index_0][index_1] = end_time
+
     def adjust_for_breaks(self, breaks: list[list[datetime]]) -> None:
         """Makes sure time is not counted during breaks."""
         for break_period in breaks:
@@ -228,9 +243,11 @@ class Attorney:
 
     def remove_dead_time(self) -> None:
         """Remove time intervals that are empty."""
-        for period in self.__times:
-            if period[1] - period[0] < timedelta(minutes=1):
-                self.__times.remove(period)
+        self.__times = [
+            period
+            for period in self.__times
+            if period[1] - period[0] >= timedelta(minutes=1)
+        ]
 
     def __eq__(self, __o: object) -> bool:
         """Instances are equal if the name is the same."""
@@ -241,3 +258,11 @@ class Attorney:
                 return False
         else:
             return False
+
+
+def _is_valid_bar_number(number: str) -> bool:
+    return (
+        number.isdigit()
+        or "-" in number
+        or (number.isalnum() and any(character.isdigit() for character in number))
+    )
