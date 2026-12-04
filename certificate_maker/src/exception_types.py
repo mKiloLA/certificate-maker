@@ -94,6 +94,10 @@ class ReferenceFileMissingCourse(Exception):
     pass
 
 
+class OnDemandCourseNotApproved(Exception):
+    pass
+
+
 # certificate_maker/src/data/state_submission.py
 class StateSubmissionFileNotFound(Exception):
     pass

@@ -43,6 +43,7 @@ from certificate_maker.src.exception_types import (
     MissingZoomEventDetails,
     MissingSubmissionData,
     MismatchingStateAndBarNumbers,
+    OnDemandCourseNotApproved,
     ReferenceFileMissingCourse,
     ReferenceFileMissingSheet,
     StateSubmissionFileNotFound,
@@ -603,6 +604,10 @@ class TabPanel(tk.Frame):
             except ReferenceFileMissingCourse as error:
                 self.terminal.print_message(
                     f"Check On-Demand Reference File: There is no course titled `{error.args[0]}` in the reference file for the state of `{error.args[1]}`."
+                )
+            except OnDemandCourseNotApproved as error:
+                self.terminal.print_message(
+                    f"Course not approved for completion date: `{error.args[0]}` has no approval in `{error.args[1]}` covering `{error.args[2]}`."
                 )
             except Exception as error:
                 self.terminal.print_message(

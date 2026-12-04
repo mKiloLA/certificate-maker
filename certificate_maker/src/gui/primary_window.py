@@ -25,7 +25,7 @@ class PrimaryWindow(TkinterDnD.Tk):
 
         screen_width = self.winfo_screenwidth()
         screen_height = self.winfo_screenheight()
-        window_width = min(1400, int(screen_width * 0.94))
+        window_width = min(900, int(screen_width * 0.94))
         window_height = min(660, int(screen_height * 0.94))
         self.minsize(
             width=min(760, window_width),

@@ -12,6 +12,9 @@ from certificate_maker.src.exception_types import (
     MismatchingStateAndBarNumbers,
 )
 
+CERTIFICATE_MAKER_DIRECTORY = os.path.join(os.path.expanduser("~"), "CertificateMaker")
+CERTIFICATE_OUTPUT_DIRECTORY = os.path.join(CERTIFICATE_MAKER_DIRECTORY, "Webinar")
+
 
 @dataclass(frozen=True)
 class CertificateCreationResult:
@@ -37,8 +40,8 @@ def create_certificates(
     cle_name = cle_class.cle_name
 
     desired_filename = os.path.join(
-        os.path.expanduser("~"),
-        f"CertificateMaker/Webinar/{date_no_delim}, {cle_name.replace(':', '-')}/",
+        CERTIFICATE_OUTPUT_DIRECTORY,
+        f"{date_no_delim}, {cle_name.replace(':', '-')}",
     )
     json_filename = os.path.join(
         desired_filename, f"{date_no_delim}, {cle_name.replace(':', '-')}.json"

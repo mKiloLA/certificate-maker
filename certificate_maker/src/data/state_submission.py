@@ -190,7 +190,7 @@ def _certificate_date(value: object) -> str:
 
 
 def _total_hours(attendee: dict[str, object]) -> str:
-    total_hours = _clean(attendee.get("totalhours"))
+    total_hours = _clean(attendee.get("attendedhours"))
     credits = _clean(attendee.get("credits"))
     if not total_hours or not credits:
         return ""

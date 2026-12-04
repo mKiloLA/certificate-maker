@@ -6,10 +6,14 @@ Version: 0.1
 
 from datetime import datetime
 from collections.abc import Callable
+import os
+import subprocess
+import sys
 import tkinter as tk
 from tkinter import ttk
 from typing import Any
 
+from certificate_maker.src.data.certificate import CERTIFICATE_MAKER_DIRECTORY
 from certificate_maker.src.gui.theme import (
     ACCENT,
     BACKGROUND,
@@ -62,9 +66,25 @@ class TerminalPanel(tk.Frame):
             font=("Arial", 13, "bold"),
         )
         self.__toggle_button.grid(row=0, column=1, sticky="E")
+        self.__open_output_button = RoundedButton(
+            self,
+            text="Open Output",
+            command=self.__open_output_directory,
+            background=SURFACE_RAISED,
+            foreground=TEXT_PRIMARY,
+            hover_background=SURFACE_HOVER,
+            active_background=BORDER,
+            canvas_background=BACKGROUND,
+            width=126,
+            height=42,
+            radius=11,
+            font=("Arial", 13, "bold"),
+        )
+        self.__open_output_button.grid(row=0, column=2, padx=(8, 0), sticky="E")
+        self.grid_columnconfigure(2, weight=0)
 
         self.__log_frame = tk.Frame(self, bg=BACKGROUND)
-        self.__log_frame.grid(row=1, column=0, columnspan=2, pady=(8, 0), sticky="NSEW")
+        self.__log_frame.grid(row=1, column=0, columnspan=3, pady=(8, 0), sticky="NSEW")
         self.__log_frame.grid_rowconfigure(0, weight=1)
         self.__log_frame.grid_columnconfigure(0, weight=1)
 
@@ -97,6 +117,22 @@ class TerminalPanel(tk.Frame):
         self.terminal.configure(state="disabled")
         self.__log_frame.grid_remove()
         self.print_message("Ready.")
+
+    def __open_output_directory(self) -> None:
+        try:
+            os.makedirs(CERTIFICATE_MAKER_DIRECTORY, exist_ok=True)
+            if sys.platform == "darwin":
+                command = ["open", CERTIFICATE_MAKER_DIRECTORY]
+            elif sys.platform == "win32":
+                command = ["explorer", CERTIFICATE_MAKER_DIRECTORY]
+            else:
+                command = ["xdg-open", CERTIFICATE_MAKER_DIRECTORY]
+            subprocess.Popen(command)
+        except OSError as error:
+            self.print_message(
+                f"Could not open certificate output folder "
+                f"`{CERTIFICATE_MAKER_DIRECTORY}`: {error}"
+            )
 
     def __toggle_expanded(self) -> None:
         self.__expanded = not self.__expanded

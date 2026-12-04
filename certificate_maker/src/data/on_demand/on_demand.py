@@ -1,4 +1,5 @@
 import os
+from datetime import datetime
 
 import pandas as pd
 from typing import Any
@@ -13,6 +14,7 @@ from certificate_maker.src.exception_types import (
     MalformedEvaluationQuestionResponse,
     ReferenceFileMissingSheet,
     ReferenceFileMissingCourse,
+    OnDemandCourseNotApproved,
 )
 
 
@@ -93,6 +95,58 @@ def _parse_cro_info(cro_string: Any) -> list[tuple[str, str]]:
         return entries
     except Exception:
         raise MalformedCROString(cro_string)
+
+
+def _parse_course_completed_date(date_submitted: Any) -> pd.Timestamp:
+    """Parse Date Submitted as the date used for approval matching."""
+    try:
+        if pd.isna(date_submitted) or not str(date_submitted).strip():
+            raise ValueError("No submission date was provided")
+        return pd.to_datetime(date_submitted, format="%d-%b-%y")
+    except (TypeError, ValueError):
+        raise IncorrectDateTimeFormat(date_submitted) from None
+
+
+def _find_approval_for_date(
+    matches: pd.DataFrame, course_completed_date: datetime | pd.Timestamp
+) -> pd.Series | None:
+    """Return the last matching approval whose validity period includes the date."""
+    valid_approval = None
+    for _, approval in matches.iterrows():
+        start_date = pd.to_datetime(str(approval.get("Start Date")), errors="coerce")
+        expiration_value = approval.get("Expires")
+        expiration_is_empty = (
+            pd.isna(expiration_value) or not str(expiration_value).strip()
+        )
+        expiration_date = pd.to_datetime(str(expiration_value), errors="coerce")
+        if (
+            pd.notna(start_date)
+            and start_date <= course_completed_date
+            and not expiration_is_empty
+            and (pd.isna(expiration_date) or course_completed_date <= expiration_date)
+        ):
+            valid_approval = approval
+    return valid_approval
+
+
+def _read_reference_sheet(reference_file: str, sheet_name: str) -> pd.DataFrame:
+    """Read approval cells without converting literal text such as 'None' to NaN."""
+    try:
+        sheet_df = pd.read_excel(
+            reference_file,
+            sheet_name=sheet_name,
+            skiprows=2,
+            keep_default_na=False,
+        )
+        sheet_df["Course Title"]
+    except Exception:
+        sheet_df = pd.read_excel(
+            reference_file,
+            sheet_name=sheet_name,
+            skiprows=3,
+            keep_default_na=False,
+        )
+    return sheet_df
 
 
 def _export_to_excel(report_entries: list[ReportEntry]) -> None:
@@ -254,15 +308,9 @@ def create_on_demand_report(
         if course_title and ":" in course_title:
             course_title = course_title.rsplit(":", 1)[0]
 
-        date_submitted_string = row.get("Date Submitted")
-        course_completed_datetime: Any = None
-        try:
-            if date_submitted_string is not None:
-                course_completed_datetime = pd.to_datetime(
-                    date_submitted_string, format="%d-%b-%y"
-                )
-        except Exception:
-            raise IncorrectDateTimeFormat(date_submitted_string)
+        course_completed_datetime = _parse_course_completed_date(
+            row.get("Date Submitted")
+        )
 
         # Iterate through each state and bar number pair to create a ReportEntry for each
         for state, bar_number in cro_entries:
@@ -326,28 +374,26 @@ def create_on_demand_report(
         if sheet_name is None:
             raise ReferenceFileMissingSheet(entry.state)
 
-        try:
-            sheet_df = pd.read_excel(reference_file, sheet_name=sheet_name, skiprows=2)
-            sheet_df["Course Title"]
-        except Exception:
-            sheet_df = pd.read_excel(reference_file, sheet_name=sheet_name, skiprows=3)
+        sheet_df = _read_reference_sheet(reference_file, sheet_name)
 
-        # Find the last row where Course Title matches the course's title
+        # Find rows where Course Title matches the course's title
         matches = sheet_df[
             sheet_df["Course Title"].str.strip() == entry.course_title.strip()
         ]
 
         if not matches.empty:
-            last_match = matches.iloc[-1]
-            entry.course_id = last_match.get("Course Number")
-            entry.course_hours = last_match.get("Credit Received")
-
-            expiration_date = last_match.get("Expires")
-            if expiration_date is None or pd.isna(expiration_date):
-                entry.course_expired = False
-            else:
-                if expiration_date < entry.course_completed_date:
-                    entry.course_expired = True
+            course_completed_date = entry.course_completed_date
+            if course_completed_date is None:
+                raise IncorrectDateTimeFormat(course_completed_date)
+            valid_approval = _find_approval_for_date(matches, course_completed_date)
+            if valid_approval is None:
+                raise OnDemandCourseNotApproved(
+                    entry.course_title,
+                    sheet_name,
+                    course_completed_date.strftime("%Y-%m-%d"),
+                )
+            entry.course_id = valid_approval.get("Course Number")
+            entry.course_hours = valid_approval.get("Credit Received")
         else:
             raise ReferenceFileMissingCourse(entry.course_title, sheet_name)
 
