@@ -73,11 +73,11 @@ def _parse_cro_info(cro_string: Any) -> list[tuple[str, str]]:
                 continue
 
             # Split by colon to get state name and rest
-            parts = entry_text.split(":")
-            if len(parts) < 2:
+            state_name, separator, remainder = entry_text.partition(":")
+            if not separator:
                 continue
 
-            state_name = parts[0].strip()
+            state_name = state_name.strip()
             # Find the state abbreviation
             state_abbrev = us_state_to_abbrev.get(state_name)
 
@@ -85,8 +85,9 @@ def _parse_cro_info(cro_string: Any) -> list[tuple[str, str]]:
             if state_abbrev in seen_states:
                 continue
 
-            # Extract bar number from the second part
-            bar_part = parts[1].split("-")[0].strip()
+            # Extract bar number before the " - " hours separator. Hyphens that
+            # are part of the bar number must be preserved.
+            bar_part = remainder.split(" - ", 1)[0].strip()
 
             if state_abbrev and bar_part:
                 entries.append((state_abbrev, bar_part))
